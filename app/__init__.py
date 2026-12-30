@@ -1,0 +1,1 @@
+"""Stuttgart venue discovery."""

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#234fdd">
+  <title>Nearby — Stuttgart cafés & bars</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/vendor/leaflet.css">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script defer src="/static/vendor/leaflet.js"></script>
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Nearby home"><span class="brand-mark">n<span>↗</span></span><span>nearby<span class="brand-city">STUTTGART</span></span></a>
+    <nav aria-label="Main navigation"><span class="nav-active">Explore</span><button id="how-button">How it works</button><button id="data-button">The dataset <span aria-hidden="true">↗</span></button></nav>
+    <span class="local-badge"><span class="dot"></span> LOCAL FIRST</span>
+  </header>
+  <main class="workspace">
+    <aside class="sidebar" aria-label="Venue explorer">
+      <div class="intro"><div class="eyebrow">A LITTLE CLOSER. A LITTLE BETTER.</div><h1>Your next<br>favorite corner<span>.</span></h1><p>Good coffee. Great company. Discover cafés<br class="desktop-break"> and bars around HFT Stuttgart.</p></div>
+      <div class="area-card"><span class="area-icon" aria-hidden="true">◎</span><div><strong>HFT Stuttgart</strong><small>48.7803° N · 9.1728° E</small></div><span class="radius-chip">10 km</span></div>
+      <div class="browse-heading"><h2>Places to explore</h2><span id="result-count" class="count">…</span></div>
+      <div class="filters" role="group" aria-label="Venue category"><button class="filter active" data-category="all" aria-pressed="true">All places</button><button class="filter" data-category="cafe" aria-pressed="false">Cafés <span id="cafe-count">5</span></button><button class="filter" data-category="bar" aria-pressed="false">Bars <span id="bar-count">5</span></button></div>
+      <div class="list-tools"><label class="outdoor-filter"><input type="checkbox" id="outdoor-only"> Outdoor seating</label><label class="sort-label">Sort <select id="sort"><option value="distance">Nearest first</option><option value="stars">Highest rated</option><option value="name">Name A–Z</option></select></label></div>
+      <div class="venue-list" id="venue-list" aria-label="Matching venues" aria-live="polite"><p class="empty">Loading the neighborhood…</p></div>
+      <div class="sidebar-footer"><span class="small-dot"></span><span>Curated CSV · 10 Stuttgart spots</span><a href="/api/data.csv" download="venues.csv" aria-label="Download venues CSV">CSV ↓</a></div>
+    </aside>
+    <section class="main-panel" aria-label="Map and agent workflow">
+      <div class="map-wrap">
+        <div id="map" aria-label="OpenStreetMap of Stuttgart with a 10 kilometre radius around HFT"></div>
+        <div class="map-title"><span class="map-dot"></span><span>STUTTGART, GERMANY</span><span class="map-subtitle">Your neighborhood, mapped.</span></div>
+        <div class="map-actions"><button id="fit-area" title="Show the entire 10 km circle">◎ <span>10 km area</span></button><button id="fit-venues" title="Zoom to the matching venues">↗ <span>City centre</span></button></div>
+        <div id="tile-warning" class="tile-warning" hidden>Map tiles could not load. Check your internet connection. Venue markers and the radius still work.</div>
+        <div class="map-legend"><span><i class="legend-dot cafe"></i> Café</span><span><i class="legend-dot bar"></i> Bar</span><span class="legend-divider"></span><span><i class="legend-circle"></i> 10 km radius</span></div>
+        <div class="preview-badge" id="preview-badge"><span class="dot"></span> CSV preview</div>
+      </div>
+      <section class="agent-panel" aria-labelledby="agent-heading">
+        <div class="agent-topline"><div><div class="eyebrow">A SMALL TEAM, WORKING TOGETHER</div><h2 id="agent-heading">Meet your neighborhood agents<span class="beta">LANGCHAIN</span></h2></div><span id="run-state" class="run-state">Ready to explore</span></div>
+        <div class="workflow" aria-label="Agent workflow"><div class="workflow-step"><span class="step-icon head-icon">✳</span><div><strong>Head agent</strong><small>Coordinates the team</small></div><span class="step-number">01</span></div><span class="flow-arrow" aria-hidden="true">→</span><div class="workflow-step"><span class="step-icon radius-icon">◎</span><div><strong>Radius agent</strong><small>Reads CSV · filters by distance</small></div><span class="step-number">02</span></div><span class="flow-arrow" aria-hidden="true">→</span><div class="workflow-step future-step"><span class="step-icon">＋</span><div><strong>Your next agent</strong><small>Extension point in the code</small></div></div></div>
+        <div class="agent-controls"><label class="provider-label" for="provider">Run with <select id="provider"><option value="ollama">Local Llama · Ollama</option><option value="openai">OpenAI</option><option value="demo">Demo · no model</option></select></label><span id="model-badge" class="model-badge">llama3.2:3b</span><button class="primary-button" id="run-button" disabled><span aria-hidden="true">✳</span> Run agents <span aria-hidden="true">↗</span></button></div>
+        <p id="provider-message" class="provider-message" role="status">Checking model availability…</p>
+        <div id="run-output" hidden aria-live="polite"><p id="run-summary"></p><details id="activity"><summary>View agent activity <span id="run-duration"></span></summary><ol id="event-list"></ol></details></div>
+        <p id="error" class="error" role="alert" hidden></p>
+      </section>
+      <footer class="data-note"><span aria-hidden="true">ⓘ</span><span id="data-notice">Prices and outdoor seating are illustrative demo data. Ratings are lookup snapshots.</span><button id="sources-button">Data notes ↗</button></footer>
+    </section>
+  </main>
+  <dialog id="info-dialog"><button id="close-dialog" class="close-dialog" aria-label="Close dialog">×</button><div id="dialog-content"></div></dialog>
+</body>
+</html>

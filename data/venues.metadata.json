@@ -1,0 +1,70 @@
+{
+  "retrieved_on": "2026-12-28",
+  "coordinate_reference_system": "WGS84 (EPSG:4326), latitude then longitude in CSV",
+  "coordinate_source": "geo.position metadata in the linked Stuttgart-Marketing venue pages; listing points, not surveyed entrances",
+  "price_status": "Illustrative demo values in EUR. Not verified menu prices. Coffee type, beer size and availability are unspecified.",
+  "outdoor_status": "Illustrative demo booleans. Verify with the venue before planning a visit.",
+  "rating_status": "Business-search listing snapshots on 2026-12-28. Not live ratings; source populations and review counts vary.",
+  "venues": {
+    "GLORA Kaffeehaus": {
+      "category": "cafe",
+      "address": "Calwer Straße 31, 70173 Stuttgart",
+      "source_url": "https://www.stuttgart-tourist.de/a-glora-kaffeehaus-calwer-strasse",
+      "rating_source": {"provider": "business search listing", "listing_id": "10078065", "stars": 4.0, "review_count": 59}
+    },
+    "Kuchenliebe": {
+      "category": "cafe",
+      "address": "Wilhelmsplatz 7, 70182 Stuttgart",
+      "source_url": "https://www.stuttgart-tourist.de/a-kuchenliebe",
+      "rating_source": {"provider": "business search listing", "listing_id": "14113789", "stars": 4.5, "review_count": 21}
+    },
+    "Weltcafé": {
+      "category": "cafe",
+      "address": "Charlottenplatz 17, 70173 Stuttgart",
+      "source_url": "https://www.stuttgart-tourist.de/a-weltcafe",
+      "rating_source": {"provider": "business search listing", "listing_id": "26580094", "stars": 5.0, "review_count": 1}
+    },
+    "Maison Karl": {
+      "category": "cafe",
+      "address": "Calwer Straße 50, 70173 Stuttgart",
+      "source_url": "https://www.stuttgart-tourist.de/a-maison-karl",
+      "rating_source": {"provider": "business search listing", "listing_id": "ChIJzdlSin3bmUcR8HcBFyMv5nw", "stars": 4.3, "review_count": 595}
+    },
+    "2D Café DA Stuttgart": {
+      "category": "cafe",
+      "address": "Hirschstraße 24, 1. OG, 70173 Stuttgart",
+      "source_url": "https://www.stuttgart-tourist.de/a-2d-cafe",
+      "rating_source": {"provider": "business search listing", "listing_id": "ChIJSy_8an_bmUcRAJ7quRma7Qw", "stars": 4.9, "review_count": 107}
+    },
+    "Jigger & Spoon": {
+      "category": "bar",
+      "address": "Gymnasiumstraße 33, 70174 Stuttgart",
+      "source_url": "https://www.stuttgart-tourist.de/a-jigger-spoon",
+      "rating_source": {"provider": "business search listing", "listing_id": "13125008", "stars": 4.6, "review_count": 96}
+    },
+    "Schwarz Weiß Bar": {
+      "category": "bar",
+      "address": "Wilhelmstraße 8A, 70182 Stuttgart",
+      "source_url": "https://www.stuttgart-tourist.de/a-schwarz-weiss-bar",
+      "rating_source": {"provider": "business search listing", "listing_id": "5945823", "stars": 4.3, "review_count": 46}
+    },
+    "FOU FOU": {
+      "category": "bar",
+      "address": "Leonhardstraße 13, 70182 Stuttgart",
+      "source_url": "https://www.stuttgart-tourist.de/a-fou-fou",
+      "rating_source": {"provider": "business search listing", "listing_id": "11815259", "stars": 4.1, "review_count": 27}
+    },
+    "PAUL & GEORGE": {
+      "category": "bar",
+      "address": "Weberstraße 3, 70182 Stuttgart",
+      "source_url": "https://www.stuttgart-tourist.de/a-paul-george-barhouse",
+      "rating_source": {"provider": "business search listing", "listing_id": "10039193", "stars": 4.1, "review_count": 38}
+    },
+    "Oblomow": {
+      "category": "bar",
+      "address": "Torstraße 20, 70173 Stuttgart",
+      "source_url": "https://www.stuttgart-tourist.de/a-oblomow",
+      "rating_source": {"provider": "business search listing", "listing_id": "5945910", "stars": 3.8, "review_count": 12}
+    }
+  }
+}
