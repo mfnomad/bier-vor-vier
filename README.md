@@ -1,4 +1,4 @@
-# Nearby — Stuttgart Venue Agents
+# bier-vor-vier — cafés & bars in Stuttgart
 
 A complete Dockerised Python/LangChain app for exploring five cafés and five bars
 around **HFT Stuttgart, 48.7803 N, 9.1728 E**.
@@ -26,7 +26,7 @@ Open **http://localhost:8000** in your browser.
 
 The local profile starts Ollama and a one-shot `ollama-pull` service that downloads
 `llama3.2:3b` automatically. The application opens immediately as a **CSV preview**.
-The model status updates every 15 seconds; **Run agents** becomes available when
+The model status updates every 15 seconds; **Run search** becomes available when
 the model is ready. This first download is substantial and requires internet.
 Later runs reuse the named `ollama-models` volume. CPU inference works; model speed
 and memory use depend on your machine. Increase the timeouts in `.env` if needed.
@@ -36,7 +36,7 @@ docker compose logs -f ollama-pull
 docker compose logs -f app
 ```
 
-Click **Run agents** to execute the head agent and radius subagent. **Places**
+Click **Run search** to execute the head agent and radius subagent. **Places**
 zooms into matching markers; the **km area** button shows the entire selected
 circle again. With the default HFT/10 km area, all ten sample venues are included.
 Smaller circles or a different center filter the CSV immediately.
@@ -53,17 +53,31 @@ docker compose --profile local down
 LLM_PROVIDER=demo docker compose up --build -d app
 ```
 
-Open http://localhost:8000 and click **Run agents**. Demo mode is visibly labeled
+Open http://localhost:8000 and click **Run search**. Demo mode is visibly labeled
 **no LLM** and calls the same CSV/radius tool directly. It does not simulate model
 inference or claim that an AI agent performed the run. You can also select Demo
 from the UI while the local model downloads.
+
+## Look and typography
+
+The interface is branded **bier-vor-vier**. Oat/cream panels sit on a muted sage
+canvas, with olive controls, clay accents and warm brown text. Fraunces provides
+soft serif headings and the wordmark; DM Sans keeps controls and venue details
+readable. Both are served locally, with no external font service requests.
+
+Venue lists use simple menu-style rows. The search assistant remains available;
+technical workflow details are in a collapsed disclosure. Its primary action is
+labeled **Run search**. A soft warm tint is applied to the map tile pane; the
+original map geography and attribution are retained. The light blue search
+circle remains, with a much lighter fill so it does not dominate the palette.
+All radius, center, preview and agent behavior is retained.
 
 ## Adjust radius and center
 
 - Move the **Search radius** slider between **0.5 and 30 km** in 0.5 km steps.
   The circle changes immediately; the filtered preview refreshes automatically
   without an LLM call. Releasing the slider fits the selected circle into view.
-- Drag the **blue center marker**, or press **Choose on map** and click an empty
+- Drag the **center marker**, or press **Choose on map** and click an empty
   map point. Ordinary clicks continue to pan/select venues when this mode is off.
 - Expand **Enter coordinates** to set latitude and longitude numerically. The
   frontend limits latitude to the Web Mercator map extent (±85.05112878°) and
@@ -207,14 +221,16 @@ the next preview/run reloads it. Dataset paths cannot be supplied by an HTTP cli
 | `app/models.py` | `ChatOllama` / `ChatOpenAI` factory |
 | `app/static/` | Responsive HTML/CSS/JavaScript frontend |
 | `app/static/vendor/` | Vendored Leaflet 1.9.4 and its license |
+| `app/static/fonts/` | Local Fraunces and DM Sans WOFF2 fonts with license notices |
 | `data/` | CSV and source/category metadata |
 | `tests/` | Geospatial, validation, API, agent, adapter and frontend regression checks |
 | `package.json` / `package-lock.json` | Optional Node/JSDOM frontend test dependencies |
 | `requirements.lock` | Hash-pinned runtime dependencies |
 | `requirements-dev.lock` | Hash-pinned runtime and test dependencies |
 
-The frontend needs no Node build or CDN scripts. Only OpenStreetMap tiles need
-internet at browser runtime. Their attribution stays visible. If tiles fail, a
+The frontend needs no Node build or CDN scripts. Fraunces and DM Sans are
+bundled in `app/static/fonts/` with their SIL Open Font License notices and load
+from the app itself. Only OpenStreetMap tiles need internet at browser runtime. Their attribution stays visible. If tiles fail, a
 warning appears while markers and the radius remain available. Standard public
 OSM tiles suit this small interactive demo; follow the tile provider's policy for
 larger deployments, and do not bulk-download tiles.
@@ -432,7 +448,9 @@ demo run and desktop/tablet/mobile layouts. `APP_URL` changes the test target.
 - Nine frontend regression tests pass using the real bundled Leaflet, including
   adjustable areas, run payloads, stale previews, the earlier map initialization
   error and CSV-independent map loading.
-- Python lint/format and JavaScript syntax were checked.
+- Python lint/format and JavaScript syntax were checked. The updated stylesheet
+  parsed successfully, the local WOFF2 font routes were verified, and representative
+  primary/secondary text combinations were checked for readable contrast.
 - Compose YAML and its model-download command were parsed and checked.
 - Docker Engine/Compose and live model services were not available, so container
   build/start and actual Llama/OpenAI inference could not be exercised here.

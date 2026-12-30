@@ -20,7 +20,7 @@ logger = logging.getLogger("uvicorn.error")
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
-    application = FastAPI(title="Stuttgart Venue Agents", version="1.0.0")
+    application = FastAPI(title="bier-vor-vier", version="1.0.0")
     application.state.settings = settings
     # One active run per process limits local CPU/memory usage and accidental API spend.
     run_lock = asyncio.Lock()
