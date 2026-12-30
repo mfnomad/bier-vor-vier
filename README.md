@@ -1,4 +1,4 @@
-# Nearby — Stuttgart Venue Agents
+# bier-vor-vier
 
 A complete Dockerised Python/LangChain app for exploring five cafés and five bars
 around **HFT Stuttgart, 48.7803 N, 9.1728 E**.
@@ -297,4 +297,3 @@ demo run and desktop/tablet/mobile layouts. `APP_URL` changes the test target.
 - [OpenAI GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna)
 - [Leaflet 1.9.4 reference](https://leafletjs.com/reference-1.9.4.html)
 - [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/)
-# bier-vor-vier
