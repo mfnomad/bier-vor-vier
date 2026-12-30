@@ -8,7 +8,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from app.config import CENTER_LAT, CENTER_LON, RADIUS_KM, Settings
-from app.schemas import FilterResult, Venue
+from app.schemas import Area, FilterResult, SearchArea, Venue
 
 CSV_COLUMNS = [
     "name",
@@ -54,12 +54,43 @@ def parse_bool(value: str) -> bool:
     return value == "true"
 
 
-def load_venues(csv_path: Path, metadata_path: Path) -> list[Venue]:
+def file_access_error(kind: str, path: Path, exc: OSError) -> CatalogError:
+    if isinstance(exc, PermissionError):
+        return CatalogError(
+            f"Permission denied reading {kind} file '{path}'. "
+            "The app runs as a nonroot user: check file/directory read permissions. "
+            "On Fedora/SELinux, use './data:/app/data:ro,Z' and recreate the app container."
+        )
+    if isinstance(exc, FileNotFoundError):
+        return CatalogError(
+            f"{kind} file not found: '{path}'. "
+            "Check that both venues.csv and venues.metadata.json exist in the mounted data folder."
+        )
+    return CatalogError(f"Cannot read {kind} file '{path}': {exc.strerror or type(exc).__name__}")
+
+
+def load_metadata(metadata_path: Path) -> dict:
     try:
-        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-        lookup = metadata["venues"]
-        if not isinstance(lookup, dict):
-            raise ValueError("metadata.venues must be an object")
+        content = metadata_path.read_text(encoding="utf-8-sig")
+    except OSError as exc:
+        raise file_access_error("metadata", metadata_path, exc) from exc
+    except UnicodeError as exc:
+        raise CatalogError(f"Metadata file '{metadata_path}' must be UTF-8 encoded") from exc
+    try:
+        metadata = json.loads(content)
+    except json.JSONDecodeError as exc:
+        raise CatalogError(
+            f"Invalid JSON in metadata file '{metadata_path}' "
+            f"at line {exc.lineno}, column {exc.colno}: {exc.msg}"
+        ) from exc
+    if not isinstance(metadata, dict) or not isinstance(metadata.get("venues"), dict):
+        raise CatalogError(f"Metadata file '{metadata_path}' must contain a 'venues' object")
+    return metadata["venues"]
+
+
+def load_venues(csv_path: Path, metadata_path: Path) -> list[Venue]:
+    lookup = load_metadata(metadata_path)
+    try:
         venues: list[Venue] = []
         names: set[str] = set()
         with csv_path.open(encoding="utf-8-sig", newline="") as handle:
@@ -98,12 +129,12 @@ def load_venues(csv_path: Path, metadata_path: Path) -> list[Venue]:
         if not venues:
             raise CatalogError("The CSV contains no venues")
         return venues
-    except CatalogError:
-        raise
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise CatalogError(
-            "Cannot read the CSV or its metadata; check the configured files"
-        ) from exc
+    except OSError as exc:
+        raise file_access_error("CSV", csv_path, exc) from exc
+    except UnicodeError as exc:
+        raise CatalogError(f"CSV file '{csv_path}' must be UTF-8 encoded") from exc
+    except csv.Error as exc:
+        raise CatalogError(f"Invalid CSV in '{csv_path}': {exc}") from exc
 
 
 def filter_venues(
@@ -112,18 +143,17 @@ def filter_venues(
     center_lat: float = CENTER_LAT,
     center_lon: float = CENTER_LON,
 ) -> FilterResult:
-    if not isfinite(radius_km) or radius_km < 0:
-        raise ValueError("radius_km must be finite and non-negative")
+    selected_area = Area.from_search(
+        SearchArea(latitude=center_lat, longitude=center_lon, radius_km=radius_km)
+    )
     included, excluded = [], []
     for venue in venues:
         distance = haversine_km(center_lat, center_lon, venue.latitude, venue.longitude)
         point = venue.model_copy(update={"distance_km": distance})
         # Compare the unrounded distance. Points on the boundary are included.
         (included if distance <= radius_km else excluded).append(point)
-    from app.schemas import Area
-
     return FilterResult(
-        area=Area(latitude=center_lat, longitude=center_lon, radius_km=radius_km),
+        area=selected_area,
         total_entries=len(venues),
         venues=sorted(included, key=lambda item: item.distance_km),
         excluded=sorted(excluded, key=lambda item: item.distance_km),
@@ -131,5 +161,11 @@ def filter_venues(
     )
 
 
-def load_and_filter(settings: Settings) -> FilterResult:
-    return filter_venues(load_venues(settings.data_path, settings.metadata_path))
+def load_and_filter(settings: Settings, area: SearchArea | None = None) -> FilterResult:
+    area = area or SearchArea()
+    return filter_venues(
+        load_venues(settings.data_path, settings.metadata_path),
+        radius_km=area.radius_km,
+        center_lat=area.latitude,
+        center_lon=area.longitude,
+    )

@@ -7,9 +7,9 @@
   <title>Nearby — Stuttgart cafés & bars</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/vendor/leaflet.css">
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=area-controls-3">
   <script defer src="/static/vendor/leaflet.js"></script>
-  <script defer src="/static/app.js"></script>
+  <script defer src="/static/app.js?v=area-controls-3"></script>
 </head>
 <body>
   <header class="topbar">
@@ -19,8 +19,17 @@
   </header>
   <main class="workspace">
     <aside class="sidebar" aria-label="Venue explorer">
-      <div class="intro"><div class="eyebrow">A LITTLE CLOSER. A LITTLE BETTER.</div><h1>Your next<br>favorite corner<span>.</span></h1><p>Good coffee. Great company. Discover cafés<br class="desktop-break"> and bars around HFT Stuttgart.</p></div>
-      <div class="area-card"><span class="area-icon" aria-hidden="true">◎</span><div><strong>HFT Stuttgart</strong><small>48.7803° N · 9.1728° E</small></div><span class="radius-chip">10 km</span></div>
+      <div class="intro"><div class="eyebrow">A LITTLE CLOSER. A LITTLE BETTER.</div><h1>Your next<br>favorite corner<span>.</span></h1><p>Good coffee. Great company. Discover cafés<br class="desktop-break"> and bars around your chosen point.</p></div>
+      <section class="area-settings" aria-label="Search area">
+        <div class="area-card"><span class="area-icon" aria-hidden="true">◎</span><div><strong id="center-name">HFT Stuttgart</strong><small id="center-coordinates">48.7803° N · 9.1728° E</small></div><span id="radius-chip" class="radius-chip">10 km</span></div>
+        <div class="radius-label"><label for="radius-km">Search radius</label><output id="radius-output" for="radius-km">10 km</output></div>
+        <input id="radius-km" class="radius-slider" type="range" min="0.5" max="30" step="0.5" value="10" aria-describedby="area-help" disabled>
+        <div class="radius-ticks" aria-hidden="true"><span>0.5 km</span><span>30 km</span></div>
+        <div class="center-actions"><button id="pick-center" type="button" aria-pressed="false" disabled>⌖ Choose on map</button><button id="reset-center" type="button" disabled>Reset to HFT</button></div>
+        <details class="coordinate-details"><summary>Enter coordinates</summary><form id="center-form"><label>Latitude<input id="center-latitude" type="number" min="-85.05112878" max="85.05112878" step="any" value="48.7803" required disabled></label><label>Longitude<input id="center-longitude" type="number" min="-180" max="180" step="any" value="9.1728" required disabled></label><button id="apply-center" type="submit" disabled>Set center</button></form></details>
+        <p id="area-help" class="area-help" role="status">Drag the blue marker or choose a point on the map.</p>
+        <p id="area-error" class="area-error" role="alert" hidden></p>
+      </section>
       <div class="browse-heading"><h2>Places to explore</h2><span id="result-count" class="count">…</span></div>
       <div class="filters" role="group" aria-label="Venue category"><button class="filter active" data-category="all" aria-pressed="true">All places</button><button class="filter" data-category="cafe" aria-pressed="false">Cafés <span id="cafe-count">5</span></button><button class="filter" data-category="bar" aria-pressed="false">Bars <span id="bar-count">5</span></button></div>
       <div class="list-tools"><label class="outdoor-filter"><input type="checkbox" id="outdoor-only"> Outdoor seating</label><label class="sort-label">Sort <select id="sort"><option value="distance">Nearest first</option><option value="stars">Highest rated</option><option value="name">Name A–Z</option></select></label></div>
@@ -30,10 +39,10 @@
     <section class="main-panel" aria-label="Map and agent workflow">
       <div class="map-wrap">
         <div id="map" aria-label="OpenStreetMap of Stuttgart with a 10 kilometre radius around HFT"></div>
-        <div class="map-title"><span class="map-dot"></span><span>STUTTGART, GERMANY</span><span class="map-subtitle">Your neighborhood, mapped.</span></div>
-        <div class="map-actions"><button id="fit-area" title="Show the entire 10 km circle">◎ <span>10 km area</span></button><button id="fit-venues" title="Zoom to the matching venues">↗ <span>City centre</span></button></div>
+        <div class="map-title"><span class="map-dot"></span><span id="map-place-label">STUTTGART, GERMANY</span><span class="map-subtitle">Your neighborhood, mapped.</span></div>
+        <div class="map-actions"><button id="fit-area" title="Show the entire search circle">◎ <span id="fit-area-label">10 km area</span></button><button id="fit-venues" title="Zoom to the matching venues">↗ <span>Places</span></button></div>
         <div id="tile-warning" class="tile-warning" hidden>Map tiles could not load. Check your internet connection. Venue markers and the radius still work.</div>
-        <div class="map-legend"><span><i class="legend-dot cafe"></i> Café</span><span><i class="legend-dot bar"></i> Bar</span><span class="legend-divider"></span><span><i class="legend-circle"></i> 10 km radius</span></div>
+        <div class="map-legend"><span><i class="legend-dot cafe"></i> Café</span><span><i class="legend-dot bar"></i> Bar</span><span class="legend-divider"></span><span><i class="legend-circle"></i> <span id="legend-radius">10 km radius</span></span></div>
         <div class="preview-badge" id="preview-badge"><span class="dot"></span> CSV preview</div>
       </div>
       <section class="agent-panel" aria-labelledby="agent-heading">

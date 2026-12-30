@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.config import CENTER_LAT, CENTER_LON, RADIUS_KM, Provider
+from app.config import CENTER_LAT, CENTER_LON, MAX_RADIUS_KM, MIN_RADIUS_KM, RADIUS_KM, Provider
 
 
 class Venue(BaseModel):
@@ -19,11 +19,28 @@ class Venue(BaseModel):
     distance_km: float = Field(default=0, ge=0)
 
 
-class Area(BaseModel):
-    name: str = "HFT Stuttgart"
-    latitude: float = CENTER_LAT
-    longitude: float = CENTER_LON
-    radius_km: float = RADIUS_KM
+class SearchArea(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    latitude: float = Field(default=CENTER_LAT, ge=-90, le=90, allow_inf_nan=False)
+    longitude: float = Field(default=CENTER_LON, ge=-180, le=180, allow_inf_nan=False)
+    radius_km: float = Field(
+        default=RADIUS_KM, ge=MIN_RADIUS_KM, le=MAX_RADIUS_KM, allow_inf_nan=False
+    )
+
+
+class Area(SearchArea):
+    name: Literal["HFT Stuttgart", "Custom center"] = "HFT Stuttgart"
+
+    @classmethod
+    def from_search(cls, area: SearchArea) -> "Area":
+        at_hft = abs(area.latitude - CENTER_LAT) < 1e-7 and abs(area.longitude - CENTER_LON) < 1e-7
+        return cls(
+            latitude=area.latitude,
+            longitude=area.longitude,
+            radius_km=area.radius_km,
+            name="HFT Stuttgart" if at_hft else "Custom center",
+        )
 
 
 class FilterResult(BaseModel):
@@ -43,6 +60,7 @@ class RunEvent(BaseModel):
 class RunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     provider: Provider | None = None
+    area: SearchArea = Field(default_factory=SearchArea)
 
 
 class RunResult(FilterResult):

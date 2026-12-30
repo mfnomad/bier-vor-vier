@@ -83,3 +83,38 @@ async def test_per_run_state_is_not_shared():
     assert len(first.events) == len(second.events) == 3
     first.venues.clear()
     assert len(second.venues) == 10
+
+
+async def test_llm_agents_use_requested_radius():
+    from app.schemas import SearchArea
+
+    model = ToolCallingModel()
+    result = await run_orchestration(
+        Settings(_env_file=None), "ollama", area=SearchArea(radius_km=0.5), model=model
+    )
+    assert model.calls == ["run_radius_agent", "read_csv_and_filter"]
+    assert [v.name for v in result.venues] == ["Jigger & Spoon"]
+    assert result.area.radius_km == 0.5
+    assert "0.5 km" in result.summary
+    assert any("0.5 km" in event.action for event in result.events)
+
+
+async def test_concurrent_selected_centers_remain_isolated():
+    import asyncio
+
+    from app.schemas import SearchArea
+
+    near, far = await asyncio.gather(
+        run_orchestration(Settings(_env_file=None), "demo", area=SearchArea(radius_km=30)),
+        run_orchestration(
+            Settings(_env_file=None),
+            "demo",
+            area=SearchArea(latitude=52.52, longitude=13.405, radius_km=30),
+        ),
+    )
+    assert len(near.venues) == 10
+    assert len(far.venues) == 0
+    assert far.area.name == "Custom center"
+    assert near.area.name == "HFT Stuttgart"
+    assert len(far.excluded) == 10
+    assert "Custom center" in far.summary

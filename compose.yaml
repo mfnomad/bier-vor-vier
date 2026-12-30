@@ -12,6 +12,7 @@ services:
       MODEL_TIMEOUT_SECONDS: ${MODEL_TIMEOUT_SECONDS:-90}
       RUN_TIMEOUT_SECONDS: ${RUN_TIMEOUT_SECONDS:-240}
     volumes:
+      # Z gives this private data bind mount the SELinux label needed on Fedora.
       - ./data:/app/data:ro,Z
     read_only: true
     tmpfs:

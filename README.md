@@ -1,9 +1,11 @@
-# bier-vor-vier
+# Nearby — Stuttgart Venue Agents
 
 A complete Dockerised Python/LangChain app for exploring five cafés and five bars
 around **HFT Stuttgart, 48.7803 N, 9.1728 E**.
 
-The browser shows an OpenStreetMap with a light blue **10 km radius** circle,
+The browser shows an OpenStreetMap with a light blue search circle, defaulting to
+**10 km around HFT Stuttgart**. A **0.5–30 km slider** adjusts its radius, and the
+center can be dragged, chosen on the map, or entered as coordinates. It also shows
 venue markers, selectable venue cards, café/bar filters, outdoor seating and
 sorting. A LangChain head agent delegates CSV filtering to a radius subagent.
 Local **Llama 3.2 3B through Ollama** is the default. **OpenAI is implemented too**;
@@ -34,10 +36,10 @@ docker compose logs -f ollama-pull
 docker compose logs -f app
 ```
 
-Click **Run agents** to execute the head agent and radius subagent. **City centre**
-zooms into the markers; **10 km area** shows the entire circle again. Every sample
-venue is central and inside the circle, so the expected result is **10 included,
-0 excluded**. Automated tests cover synthetic outside and boundary points.
+Click **Run agents** to execute the head agent and radius subagent. **Places**
+zooms into matching markers; the **km area** button shows the entire selected
+circle again. With the default HFT/10 km area, all ten sample venues are included.
+Smaller circles or a different center filter the CSV immediately.
 
 Stop the app without deleting downloaded model weights:
 
@@ -55,6 +57,41 @@ Open http://localhost:8000 and click **Run agents**. Demo mode is visibly labele
 **no LLM** and calls the same CSV/radius tool directly. It does not simulate model
 inference or claim that an AI agent performed the run. You can also select Demo
 from the UI while the local model downloads.
+
+## Adjust radius and center
+
+- Move the **Search radius** slider between **0.5 and 30 km** in 0.5 km steps.
+  The circle changes immediately; the filtered preview refreshes automatically
+  without an LLM call. Releasing the slider fits the selected circle into view.
+- Drag the **blue center marker**, or press **Choose on map** and click an empty
+  map point. Ordinary clicks continue to pan/select venues when this mode is off.
+- Expand **Enter coordinates** to set latitude and longitude numerically. The
+  frontend limits latitude to the Web Mercator map extent (±85.05112878°) and
+  longitude to ±180°. Map-selected coordinates are rounded to seven decimals.
+- **Reset to HFT** restores `(48.7803, 9.1728)` and keeps your selected radius.
+  Reloading the page starts at HFT with a 10 km radius; no location permission is
+  needed and no settings are stored in the browser.
+
+Labels, distance sorting, venue markers, counts and the light blue circle use the
+same selected area. Preview requests are debounced and old responses are ignored.
+Changing the area clears the previous agent report. Controls are temporarily
+locked during an agent run, so returned results match the selection used to run
+it. The backend validates the radius cap as well; clients cannot exceed 30 km.
+All existing CSV entries remain available when a circle grows again. This app
+filters the supplied CSV; moving the center does not discover additional venues.
+
+### Update an existing installation
+
+From the updated archive, replace your existing **`app/` folder**. Keep your
+`.env`, `data/`, Compose settings and downloaded Ollama volume. The Python
+requirements have not changed. Rebuild only the app and force-refresh the page:
+
+```bash
+docker compose up --build -d --force-recreate app
+```
+
+Open http://localhost:8000 and press **Ctrl+Shift+R**. The update does not require
+downloading Llama again.
 
 ## Switch to OpenAI
 
@@ -91,7 +128,8 @@ error. A configured key is not treated as verified account access until a run.
    LangChain **radius agent** with its own message context.
 3. The radius agent calls `read_csv_and_filter`. This validates and reads the CSV,
    computes great-circle distances with the Haversine formula, and retains
-   `distance_km <= 10` around the fixed HFT center.
+   `distance_km <= selected_radius_km` around the selected center. The validated
+   selection is bound to the tool for this request; the model cannot change it.
 4. The radius agent returns counts to the head agent. The API returns the actual
    Python-produced venue records, **not records parsed out of generated prose**.
 5. The frontend refreshes the map/list and shows a public action log and timing.
@@ -100,13 +138,16 @@ Distances use WGS84 latitude/longitude with the IUGG mean Earth radius
 6371.0088 km. This is spherical great-circle distance, not a walking/driving route
 or an ellipsoidal survey measurement. The unrounded distance determines inclusion;
 UI rounding does not affect the cutoff. Leaflet receives the circle radius in
-metres (`10_000`).
+metres (`radius_km * 1000`), with `10_000` as the default.
 
 Each request owns its agent/result state. There is one active run per server
 process. Both agents must call their required tools; a small model that skips a
 tool gets one corrective attempt and then a visible failure. Graph steps and
 wall-clock time are bounded. The UI shows actions, not hidden model reasoning.
-CSV preview is available without either model service. Activity is returned after
+The base map and HFT circle initialize before the CSV request, so missing or unreadable
+data does not hide the map. Leaflet receives the initial HFT center and zoom before
+the circle is added or its bounds are read. CSV preview is available without either
+model service. Activity is returned after
 the run completes; it is not streamed token by token.
 
 ### Add further agents later
@@ -167,7 +208,8 @@ the next preview/run reloads it. Dataset paths cannot be supplied by an HTTP cli
 | `app/static/` | Responsive HTML/CSS/JavaScript frontend |
 | `app/static/vendor/` | Vendored Leaflet 1.9.4 and its license |
 | `data/` | CSV and source/category metadata |
-| `tests/` | Geospatial, validation, API, agent and adapter checks |
+| `tests/` | Geospatial, validation, API, agent, adapter and frontend regression checks |
+| `package.json` / `package-lock.json` | Optional Node/JSDOM frontend test dependencies |
 | `requirements.lock` | Hash-pinned runtime dependencies |
 | `requirements-dev.lock` | Hash-pinned runtime and test dependencies |
 
@@ -195,6 +237,75 @@ For local Llama, use the Compose local profile, which supplies the Ollama servic
 and shared networking. If using another reachable Ollama server, configure
 `OLLAMA_BASE_URL` for the app container.
 
+## Fix a data-file permission error on Fedora
+
+If `/api/venues` returns 422 and the underlying exception is
+`PermissionError: [Errno 13] Permission denied: '/app/data/venues.metadata.json'`,
+the container cannot read the data file. This is a file-access failure; the CSV
+has not yet been parsed. SELinux labels and ordinary Unix permissions are
+separate checks, and either can deny access to the nonroot app user.
+
+The corrected Compose mount is:
+
+```yaml
+volumes:
+  - ./data:/app/data:ro,Z
+```
+
+`Z` applies a private SELinux label to this project's data directory. Keep the
+mount scoped to `./data`. Ensure the public sample files are readable, then
+recreate the app container to apply the updated mount:
+
+```bash
+chmod 755 data
+chmod 644 data/venues.csv data/venues.metadata.json
+docker compose up --build -d --force-recreate app
+curl -s http://localhost:8000/api/venues
+```
+
+The response should contain the ten venues. A plain `docker compose restart`
+does not apply changed mount options. The updated loader identifies the exact
+file and error in both the API response and app logs instead of hiding file
+access failures behind a generic CSV message. Missing files and invalid metadata
+JSON have separate errors as well.
+
+For an unchanged older installation, this read-only diagnostic reveals the
+original chained exception without running a model:
+
+```bash
+docker compose exec app python -c "from app.config import Settings; from app.catalog import load_and_filter; load_and_filter(Settings())"
+```
+
+## Fix a blank map / `layerPointToLatLng` error
+
+The original frontend constructed a map without an initial center and zoom, then
+read the circle's bounds before Leaflet had attached it to a ready map. The fixed
+`initMap()` in `app/static/app.js` starts with:
+
+```javascript
+map = L.map("map", {
+  center: [area.latitude, area.longitude],
+  zoom: 11,
+  zoomControl: false,
+  scrollWheelZoom: true,
+});
+```
+
+This view must be set **before** `L.circle(...).addTo(map)` and `fitArea()`.
+The map now loads independently of the CSV; data errors are still displayed
+while the HFT marker and 10 km circle remain usable. The map element also fills
+its wrapper explicitly, and `ResizeObserver` is optional.
+
+After replacing the frontend files, rebuild/recreate the app and force-refresh:
+
+```bash
+docker compose up --build -d --force-recreate app
+```
+
+Press **Ctrl+Shift+R** in Firefox/Chrome. The updated HTML requests versioned
+frontend assets and is served without caching so later updates load reliably.
+No API key or model download is needed just to display the map.
+
 ## API and orchestration CLI
 
 Interactive API documentation: http://localhost:8000/docs
@@ -202,9 +313,9 @@ Interactive API documentation: http://localhost:8000/docs
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /api/health` | App and CSV health, independently of LLM readiness |
-| `GET /api/config` | Fixed circle, provider and model names; never secrets |
+| `GET /api/config` | Default HFT circle, radius limits, provider and model names; never secrets |
 | `GET /api/status` | Ollama model readiness / OpenAI key configuration |
-| `GET /api/venues` | Deterministic, filtered CSV preview |
+| `GET /api/venues` | Deterministic preview; optional `latitude`, `longitude`, `radius_km` query parameters |
 | `GET /api/data.csv` | Download the CSV |
 | `POST /api/runs` | Run agents with `{"provider":"ollama"}`, `openai`, or `demo` |
 
@@ -216,7 +327,23 @@ curl -X POST http://localhost:8000/api/runs \
 docker compose exec app python -m app.orchestrator --provider ollama
 ```
 
-Responses include the fixed area, included and excluded venues, distances, source
+Send a custom area to the preview or agent workflow, for example:
+
+```bash
+curl 'http://localhost:8000/api/venues?latitude=48.77112&longitude=9.17926&radius_km=0.5'
+curl -X POST http://localhost:8000/api/runs \
+  -H 'Content-Type: application/json' \
+  -d '{"provider":"demo","area":{"latitude":48.77112,"longitude":9.17926,"radius_km":0.5}}'
+docker compose exec app python -m app.orchestrator --provider demo \
+  --latitude 48.77112 --longitude 9.17926 --radius-km 0.5
+```
+
+Omitting `area` or individual fields retains the HFT/10 km defaults. Invalid or
+nonfinite coordinates and radii outside 0.5–30 km return HTTP 422. Area inputs
+accept latitude, longitude and radius only; the display name is derived by the
+server. The CSV download always returns the original complete dataset.
+
+Responses include the selected area, included and excluded venues, distances, source
 links, provider/model, a run ID, action events, elapsed time and `llm_used`.
 The CLI prints the same JSON. An omitted/null provider uses the configured default.
 Concurrent runs return HTTP 429; model failures return 502, timeouts 504, bad CSVs
@@ -252,8 +379,27 @@ node --check app/static/app.js
 python -m app.orchestrator --provider demo
 ```
 
-Node is optional and used only for the JavaScript syntax check. The app does not
-need it. To update dependency lockfiles deliberately, use `uv pip compile` with
+Node is optional for syntax checks and the frontend regression tests; the app
+and Docker image do not need it. With Node 22.22.2+ or 24.15+ (see `package.json`
+for the exact supported ranges), run:
+
+```bash
+npm ci --ignore-scripts
+npm run test:frontend
+```
+
+The nine tests execute the actual vendored Leaflet and app code in JSDOM, supplying
+DOM dimensions and SVG support because JSDOM has no layout engine. They verify
+that the map is initialized before circle bounds are read, the radius is 10,000 m,
+CSV markers render, a pending/failed CSV request leaves the circle available,
+and initialization works without `ResizeObserver`. They also exercise the radius
+slider, map center selection, center dragging, coordinate entry, HFT reset,
+stale-response handling and the selected-area payload sent to agents. They do
+not download tiles or
+claim to perform real-browser visual checks. These tests reproduced the startup
+failure before the fix and pass with it.
+
+To update Python dependency lockfiles deliberately, use `uv pip compile` with
 `--generate-hashes` (`--extra dev` for the dev lock).
 
 An optional browser smoke script is provided separately:
@@ -271,15 +417,21 @@ demo run and desktop/tablet/mobile layouts. `APP_URL` changes the test target.
 
 ### Validation in the build workspace
 
-- 29 automated Python tests passed, including genuine LangChain agent execution,
+- 54 automated Python tests passed, including genuine LangChain agent execution,
   inside/outside/boundary geography, malformed CSVs, API errors, concurrent runs
-  and per-run state isolation.
+  and per-run state isolation. Added regression tests cover denied/missing data
+  files, invalid metadata JSON/schema and actionable HTTP/log errors. Selected
+  centers/radii, validation, preview/run consistency and per-area agent isolation
+  are tested as well.
 - Both real LangChain provider adapters and their SDKs completed the delegation
   workflow against HTTP transport fixtures; no model inference or paid API calls
   were represented as live tests.
 - A fresh environment installed the hash-locked runtime dependencies, started
   uvicorn and completed a real HTTP health check/demo run. Frontend assets and
   CSV downloads were served successfully.
+- Nine frontend regression tests pass using the real bundled Leaflet, including
+  adjustable areas, run payloads, stale previews, the earlier map initialization
+  error and CSV-independent map loading.
 - Python lint/format and JavaScript syntax were checked.
 - Compose YAML and its model-download command were parsed and checked.
 - Docker Engine/Compose and live model services were not available, so container

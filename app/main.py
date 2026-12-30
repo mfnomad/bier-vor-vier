@@ -1,18 +1,21 @@
 import asyncio
+import logging
 from pathlib import Path
+from typing import Annotated
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.catalog import DATA_NOTICE, CatalogError, load_and_filter
-from app.config import Settings
+from app.config import MAX_RADIUS_KM, MIN_RADIUS_KM, Settings
 from app.models import ProviderConfigurationError
 from app.orchestrator import AgentExecutionError, run_orchestration
-from app.schemas import Area, FilterResult, RunRequest, RunResult
+from app.schemas import Area, FilterResult, RunRequest, RunResult, SearchArea
 
 STATIC = Path(__file__).parent / "static"
+logger = logging.getLogger("uvicorn.error")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -32,7 +35,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "img-src 'self' data: https://tile.openstreetmap.org; "
             "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         )
-        if request.url.path.startswith("/api/"):
+        if request.url.path == "/" or request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -40,6 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def catalog_error(request: Request, exc: CatalogError):
         from fastapi.responses import JSONResponse
 
+        logger.warning("Venue dataset load failed: %s", exc)
         return JSONResponse(status_code=422, content={"detail": str(exc)})
 
     @application.get("/api/health")
@@ -51,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def config():
         return {
             "area": Area(),
+            "radius_limits": {"min_km": MIN_RADIUS_KM, "max_km": MAX_RADIUS_KM, "step_km": 0.5},
             "default_provider": settings.llm_provider,
             "models": {p: settings.model_name(p) for p in ("ollama", "openai", "demo")},
             "data_notice": DATA_NOTICE,
@@ -89,9 +94,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     @application.get("/api/venues", response_model=FilterResult)
-    async def venues():
+    async def venues(area: Annotated[SearchArea, Query()]):
         # A clearly labeled CSV preview, independent of model availability.
-        return load_and_filter(settings)
+        return load_and_filter(settings, area)
 
     @application.get("/api/data.csv")
     async def csv_download():
@@ -105,7 +110,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(429, "An agent run is already active. Try again when it finishes.")
         async with run_lock:
             try:
-                return await run_orchestration(settings, request.provider)
+                return await run_orchestration(settings, request.provider, area=request.area)
             except ProviderConfigurationError as exc:
                 raise HTTPException(400, str(exc)) from exc
             except CatalogError:

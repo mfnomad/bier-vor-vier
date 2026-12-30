@@ -16,9 +16,9 @@ from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
 
 from app.catalog import load_and_filter
-from app.config import Provider, Settings
+from app.config import CENTER_LAT, CENTER_LON, RADIUS_KM, Provider, Settings
 from app.models import build_model
-from app.schemas import FilterResult, RunEvent, RunResult
+from app.schemas import Area, FilterResult, RunEvent, RunResult, SearchArea
 
 
 class AgentExecutionError(RuntimeError):
@@ -29,9 +29,15 @@ async def run_orchestration(
     settings: Settings,
     provider: Provider | None = None,
     *,
+    area: SearchArea | None = None,
     model: BaseChatModel | None = None,
 ) -> RunResult:
     provider = provider or settings.llm_provider
+    selected_area = Area.from_search(area or SearchArea())
+    area_description = (
+        f"{selected_area.radius_km:g} km of {selected_area.name} "
+        f"({selected_area.latitude:.6f}, {selected_area.longitude:.6f})"
+    )
     started = perf_counter()
     events: list[RunEvent] = []
     filtered: FilterResult | None = None
@@ -45,19 +51,19 @@ async def run_orchestration(
 
     @tool
     def read_csv_and_filter() -> str:
-        """Read the configured venue CSV and keep points within 10 km of HFT Stuttgart.
+        """Read the CSV and filter to this request's selected center and radius.
 
-        The center is fixed at latitude 48.7803, longitude 9.1728. This tool validates
-        the CSV and performs the exact distance comparison in Python. No arguments needed.
+        The application supplies validated coordinates and a radius up to 30 km.
+        This tool performs all distance calculations in Python. No arguments needed.
         """
         nonlocal filtered
         if filtered is None:
-            filtered = load_and_filter(settings)
+            filtered = load_and_filter(settings, selected_area)
             record(
                 "radius_agent",
                 (
                     f"Read {filtered.total_entries} CSV rows; kept {len(filtered.venues)} within "
-                    f"10 km; excluded {len(filtered.excluded)}."
+                    f"{area_description}; excluded {len(filtered.excluded)}."
                 ),
             )
         # Send only small, authoritative counts to the model to keep token usage low.
@@ -66,8 +72,8 @@ async def run_orchestration(
                 "total": filtered.total_entries,
                 "included": len(filtered.venues),
                 "excluded": len(filtered.excluded),
-                "radius_km": 10,
-                "center": [48.7803, 9.1728],
+                "radius_km": selected_area.radius_km,
+                "center": [selected_area.latitude, selected_area.longitude],
             }
         )
 
@@ -116,7 +122,7 @@ async def run_orchestration(
 
         @tool
         async def run_radius_agent() -> str:
-            """Delegate to the CSV radius-filtering subagent for HFT Stuttgart (10 km).
+            """Delegate CSV filtering for the application's selected search area.
 
             Always run this subagent before providing the final result. No arguments needed.
             """
@@ -128,7 +134,7 @@ async def run_orchestration(
             record("head_agent", "Started radius_agent.")
             await invoke_required(
                 radius_agent,
-                "Read the CSV and filter entries to the fixed HFT 10 km circle.",
+                f"Read the CSV and keep entries within {area_description}.",
                 lambda: filtered is not None,
                 "Radius agent",
             )
@@ -154,15 +160,15 @@ async def run_orchestration(
                 "You are the head agent for a Stuttgart venue map. You MUST call "
                 "run_radius_agent to delegate CSV filtering before responding. "
                 "Use the tool counts to give one short final sentence. The center and "
-                "radius are fixed by the application. Do not do distance math, invent "
-                "venue records, or output reasoning."
+                "radius come from the validated request. Do not change them, do distance math, "
+                "invent venue records, or output reasoning."
             ),
             name="head_agent",
         )
         record("head_agent", f"Started with {provider} / {settings.model_name(provider)}.")
         output = await invoke_required(
             head_agent,
-            "Find the CSV venues within 10 km of HFT Stuttgart. Start the subagent.",
+            f"Find CSV venues within {area_description}. Start the subagent.",
             lambda: radius_finished,
             "Head agent",
         )
@@ -174,8 +180,9 @@ async def run_orchestration(
     if filtered is None:
         raise AgentExecutionError("The CSV filtering tool did not produce a result")
     summary = (
-        f"{len(filtered.venues)} of {filtered.total_entries} venues are within 10 km of "
-        f"HFT Stuttgart. {len(filtered.excluded)} excluded."
+        f"{len(filtered.venues)} of {filtered.total_entries} venues are within "
+        f"{selected_area.radius_km:g} km of {selected_area.name}. "
+        f"{len(filtered.excluded)} excluded."
     )
     if demo_note:
         summary += " " + demo_note
@@ -195,8 +202,17 @@ async def run_orchestration(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the Stuttgart venue agent workflow")
     parser.add_argument("--provider", choices=["ollama", "openai", "demo"], default=None)
+    parser.add_argument("--latitude", type=float, default=CENTER_LAT)
+    parser.add_argument("--longitude", type=float, default=CENTER_LON)
+    parser.add_argument("--radius-km", type=float, default=RADIUS_KM)
     args = parser.parse_args()
-    result = asyncio.run(run_orchestration(Settings(), args.provider))
+    try:
+        area = SearchArea(
+            latitude=args.latitude, longitude=args.longitude, radius_km=args.radius_km
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+    result = asyncio.run(run_orchestration(Settings(), args.provider, area=area))
     print(result.model_dump_json(indent=2))
 
 

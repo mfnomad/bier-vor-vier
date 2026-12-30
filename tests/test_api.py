@@ -54,7 +54,8 @@ def test_bad_dataset_returns_useful_error(tmp_path):
     with TestClient(app) as client:
         response = client.get("/api/venues")
         assert response.status_code == 422
-        assert "configured files" in response.json()["detail"]
+        assert "CSV file not found" in response.json()["detail"]
+        assert str(tmp_path / "missing.csv") in response.json()["detail"]
 
 
 async def test_provider_errors_are_sanitized(monkeypatch):
@@ -91,3 +92,85 @@ async def test_timeout_and_busy_run(monkeypatch):
         release.set()
         assert (await first).status_code == 504
         assert (await client.post("/api/runs", json={"provider": "demo"})).status_code == 504
+
+
+def test_metadata_permission_error_is_visible_in_http_and_logs(tmp_path, monkeypatch, caplog):
+    from pathlib import Path
+
+    settings = Settings(_env_file=None, metadata_path=tmp_path / "venues.metadata.json")
+    real_open = Path.open
+
+    def open_with_denial(path, *args, **kwargs):
+        if path == settings.metadata_path:
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", open_with_denial)
+    with TestClient(create_app(settings)) as client:
+        response = client.get("/api/venues")
+    assert response.status_code == 422
+    assert "Permission denied reading metadata file" in response.json()["detail"]
+    assert str(settings.metadata_path) in response.json()["detail"]
+    assert "ro,Z" in response.json()["detail"]
+    assert "Venue dataset load failed" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "area,expected",
+    [
+        ({"radius_km": 0.5}, 1),
+        ({"radius_km": 30}, 10),
+        ({"latitude": 52.52, "longitude": 13.405, "radius_km": 30}, 0),
+    ],
+)
+def test_preview_and_agent_run_use_same_selected_area(client, area, expected):
+    preview_response = client.get("/api/venues", params=area)
+    assert preview_response.status_code == 200
+    preview = preview_response.json()
+    run_response = client.post("/api/runs", json={"provider": "demo", "area": area})
+    assert run_response.status_code == 200
+    run = run_response.json()
+    assert len(preview["venues"]) == expected
+    assert run["venues"] == preview["venues"]
+    assert run["excluded"] == preview["excluded"]
+    assert run["area"] == preview["area"]
+    assert run["total_entries"] == 10
+    assert run["area"]["radius_km"] == area["radius_km"]
+    assert f"{area['radius_km']:g} km" in run["summary"]
+
+
+def test_changing_center_updates_distances_and_name(client):
+    area = {"latitude": 48.77112, "longitude": 9.17926, "radius_km": 0.5}
+    response = client.get("/api/venues", params=area)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["area"]["name"] == "Custom center"
+    assert result["venues"][0]["name"] == "Kuchenliebe"
+    assert result["venues"][0]["distance_km"] == 0
+    assert all(v["distance_km"] <= 0.5 for v in result["venues"])
+    assert all(v["distance_km"] > 0.5 for v in result["excluded"])
+
+
+@pytest.mark.parametrize(
+    "area",
+    [
+        {"radius_km": 30.001},
+        {"radius_km": 0.49},
+        {"radius_km": -1},
+        {"radius_km": "nan"},
+        {"latitude": 90.01},
+        {"latitude": "inf"},
+        {"longitude": 180.01},
+        {"name": "client-supplied label"},
+    ],
+)
+def test_area_validation_applies_to_preview_and_run(client, area):
+    assert client.get("/api/venues", params=area).status_code == 422
+    assert client.post("/api/runs", json={"provider": "demo", "area": area}).status_code == 422
+
+
+def test_config_exposes_slider_limits(client):
+    config = client.get("/api/config").json()
+    assert config["area"]["name"] == "HFT Stuttgart"
+    assert config["area"]["radius_km"] == 10
+    assert config["radius_limits"] == {"min_km": 0.5, "max_km": 30, "step_km": 0.5}

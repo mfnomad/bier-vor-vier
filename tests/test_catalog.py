@@ -136,3 +136,64 @@ def test_metadata_matches_csv_names_and_rating_snapshots():
         source = metadata["venues"][venue.name]
         assert venue.stars == source["rating_source"]["stars"]
         assert venue.source_url.startswith("https://www.stuttgart-tourist.de/")
+
+
+@pytest.mark.parametrize("kind", ["csv", "metadata"])
+def test_missing_file_identifies_exact_path(tmp_path, kind):
+    csv_path, metadata_path = write_fixture(
+        tmp_path, ["Cafe", "48.78", "9.17", "3.2", "", "true", "4.8"]
+    )
+    missing = csv_path if kind == "csv" else metadata_path
+    missing.unlink()
+    with pytest.raises(CatalogError, match="file not found") as error:
+        load_venues(csv_path, metadata_path)
+    assert str(missing) in str(error.value)
+
+
+@pytest.mark.parametrize("kind", ["csv", "metadata"])
+def test_permission_error_has_path_and_nonroot_selinux_guidance(tmp_path, monkeypatch, kind):
+    from pathlib import Path
+
+    csv_path, metadata_path = write_fixture(
+        tmp_path, ["Cafe", "48.78", "9.17", "3.2", "", "true", "4.8"]
+    )
+    denied = csv_path if kind == "csv" else metadata_path
+    real_open = Path.open
+
+    def open_with_denial(path, *args, **kwargs):
+        if path == denied:
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", open_with_denial)
+    with pytest.raises(CatalogError, match="Permission denied") as error:
+        load_venues(csv_path, metadata_path)
+    assert str(denied) in str(error.value)
+    assert "nonroot" in str(error.value)
+    assert "ro,Z" in str(error.value)
+    assert isinstance(error.value.__cause__, PermissionError)
+
+
+@pytest.mark.parametrize("content", ["[]", "{}", '{"venues": []}'])
+def test_invalid_metadata_schema_is_distinct_from_file_access(tmp_path, content):
+    csv_path, metadata_path = write_fixture(tmp_path, None)
+    metadata_path.write_text(content, encoding="utf-8")
+    with pytest.raises(CatalogError, match="must contain a 'venues' object"):
+        load_venues(csv_path, metadata_path)
+
+
+def test_invalid_metadata_json_reports_line_and_column(tmp_path):
+    csv_path, metadata_path = write_fixture(tmp_path, None)
+    metadata_path.write_text('{\n "venues": INVALID\n}', encoding="utf-8")
+    with pytest.raises(CatalogError, match="Invalid JSON") as error:
+        load_venues(csv_path, metadata_path)
+    assert "line 2, column" in str(error.value)
+    assert str(metadata_path) in str(error.value)
+
+
+def test_metadata_utf8_bom_is_supported(tmp_path):
+    csv_path, metadata_path = write_fixture(
+        tmp_path, ["Cafe", "48.78", "9.17", "3.2", "", "true", "4.8"]
+    )
+    metadata_path.write_text('{"venues": {}}', encoding="utf-8-sig")
+    assert len(load_venues(csv_path, metadata_path)) == 1

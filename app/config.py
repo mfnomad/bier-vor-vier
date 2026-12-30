@@ -8,6 +8,8 @@ ROOT = Path(__file__).resolve().parent.parent
 CENTER_LAT = 48.7803
 CENTER_LON = 9.1728
 RADIUS_KM = 10.0
+MIN_RADIUS_KM = 0.5
+MAX_RADIUS_KM = 30.0
 Provider = Literal["ollama", "openai", "demo"]
 
 
